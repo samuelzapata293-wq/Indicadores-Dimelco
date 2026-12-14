@@ -1,0 +1,86 @@
+name: Mantener activa la base
+
+# Supabase (plan Free) pausa el proyecto tras 7 días sin actividad, y entonces la web no muestra datos.
+# Este flujo hace todos los días consultas reales de solo lectura a la base (las mismas que hace un
+# invitado al abrir la web), con la URL y la llave anon públicas que ya usa el flujo de la web.
+# Si la base no responde o no tiene paros, el flujo falla y GitHub avisa por correo.
+#
+# GitHub desactiva los flujos programados de un repositorio público tras 60 días sin actividad en el
+# repositorio. Para evitarlo, una vez por semana el flujo actualiza el archivo actividad.txt en la rama
+# "actividad" (no toca main ni vuelve a publicar la web).
+
+on:
+  schedule:
+    - cron: "37 12 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mantener-base
+  cancel-in-progress: false
+
+jobs:
+  mantener:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/workflows/web.yml
+          sparse-checkout-cone-mode: false
+
+      - name: Consultar la base
+        run: |
+          WF=.github/workflows/web.yml
+          URL="$(grep -o 'VITE_SUPABASE_URL: [^ ]*' "$WF" | awk '{print $2}')"
+          KEY="$(grep -o 'VITE_SUPABASE_ANON_KEY: [^ ]*' "$WF" | awk '{print $2}')"
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then
+            echo "::error::No se encontró la URL o la llave anon en $WF"
+            exit 1
+          fi
+          # Conteo de paros (consulta real a la base).
+          cabeceras=$(mktemp)
+          codigo=$(curl -s -o /dev/null -D "$cabeceras" -w '%{http_code}' --max-time 60 \
+            -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Prefer: count=exact" \
+            "$URL/rest/v1/paros?select=id&limit=1" || echo 000)
+          total=$(grep -i '^content-range:' "$cabeceras" | sed 's#.*/##' | tr -d '\r')
+          echo "paros: HTTP $codigo, total ${total:-?}"
+          if [ "$codigo" != "200" ] && [ "$codigo" != "206" ]; then
+            echo "::error::La base no respondió (HTTP $codigo). Si está pausada, reactívela en supabase.com/dashboard > proyecto > Restore project."
+            exit 1
+          fi
+          if [ -z "$total" ] || [ "$total" = "0" ] || [ "$total" = "*" ]; then
+            echo "::error::La base respondió pero no tiene paros cargados."
+            exit 1
+          fi
+          # Última carga registrada.
+          ultima=$(curl -sf --max-time 60 -H "apikey: $KEY" -H "Authorization: Bearer $KEY" \
+            "$URL/rest/v1/cargas?select=id,fecha_carga,fecha_max&order=id.desc&limit=1")
+          echo "última carga: $ultima"
+          echo "### Base activa: $total paros. Última carga: $ultima" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Registrar actividad semanal del repositorio
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Solo los lunes, o al correrlo a mano.
+          if [ "${{ github.event_name }}" != "workflow_dispatch" ] && [ "$(date -u +%u)" != "1" ]; then
+            echo "Hoy no toca registrar actividad (solo los lunes)."
+            exit 0
+          fi
+          dir=$(mktemp -d) && cd "$dir"
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch -q --depth 1 origin actividad 2>/dev/null; then
+            git checkout -q -b actividad FETCH_HEAD
+          else
+            git checkout -q --orphan actividad
+          fi
+          echo "Última comprobación de la base: $(date -u +'%Y-%m-%d %H:%M UTC')" > actividad.txt
+          git add actividad.txt
+          git commit -q -m "Actividad semanal: base comprobada $(date -u +%Y-%m-%d)"
+          git push -q origin actividad
+          echo "Rama actividad actualizada."

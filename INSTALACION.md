@@ -70,3 +70,9 @@ Si GitHub Pages no tiene Source en GitHub Actions, el paso "Verificar GitHub Pag
 ### El flujo falla en el paso Probar
 
 Alguna prueba de `npm test` no pasó, y en ese caso el flujo no publica. El registro del paso indica cuál. No tiene relación con la conexión a Supabase.
+
+### La web no muestra datos: la base está pausada
+
+En el plan Free, Supabase pausa el proyecto cuando pasa 7 días sin actividad. Para evitarlo, el flujo "Mantener activa la base" (`.github/workflows/mantener_base.yml`) consulta la base todos los días a las 12:37 UTC con la llave anon, igual que lo hace un invitado al abrir la web. Una vez por semana actualiza el archivo `actividad.txt` en la rama `actividad`, porque GitHub desactiva los flujos programados de un repositorio público tras 60 días sin cambios en el repositorio.
+
+Si aun así la base queda pausada, hay que reactivarla a mano: en supabase.com/dashboard, abrir el proyecto y pulsar "Restore project". Tarda unos minutos y los datos se conservan. Después conviene correr el flujo desde la pestaña Actions con "Run workflow" para comprobar que termina en verde. Si el flujo falla, GitHub envía un correo a la cuenta que hizo el último cambio del archivo del flujo.

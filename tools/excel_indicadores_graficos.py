@@ -34,6 +34,8 @@ entrada, salida = sys.argv[1], sys.argv[2]
 d = json.load(open(entrada, encoding="utf-8"))
 meses = d["meses"]
 etiqueta = {m["clave"]: m["etiqueta"] for m in meses}
+# Texto del período para los títulos de los gráficos, p. ej. "Ene 2026 a Dic 2026 (al 10/12)".
+periodo = f'{meses[0]["etiqueta"]} a {meses[-1]["etiqueta"]}'
 orden_mes = {m["clave"]: i for i, m in enumerate(meses)}
 
 cab_font = Font(bold=True, color="FFFFFF")
@@ -101,8 +103,15 @@ def tabla_resumen(ws, filas, por_equipo):
 def grafico(ws, titulo, cats, series, eje_pct, ancla, ancho=15.5, alto=7.2):
     ch = LineChart()
     ch.title = titulo
+    # Título fuera del área de trazado (sin overlay, Excel lo encima sobre las líneas si falta).
+    ch.title.overlay = False
+    # Sin varyColors Excel trata una serie única como puntos de colores y pone un mes por entrada de leyenda.
+    ch.varyColors = False
     ch.width, ch.height = ancho, alto
-    ch.legend.position = "b"
+    if len(series) > 1:
+        ch.legend.position = "b"
+    else:
+        ch.legend = None
     ch.x_axis.delete = False
     ch.y_axis.delete = False
     if eje_pct:
@@ -145,8 +154,10 @@ def hoja_familia(wb, familia, filas_eq, filas_fam):
     col0 = 31
     ws.cell(1, col0, "Datos de los gráficos").font = Font(bold=True)
     ws.cell(2, col0, "Mes").font = Font(bold=True)
+    # Eje x de los gráficos: solo el mes (Ene, Feb...) para que quepa en una línea; el año y el corte
+    # del último mes van en la barra de título de cada bloque.
     for i, m in enumerate(meses):
-        ws.cell(3 + i, col0, m["etiqueta"])
+        ws.cell(3 + i, col0, m["etiqueta"].split(" ")[0])
     ws.column_dimensions[get_column_letter(col0)].width = 20
     bloques = []
     lista = [(e["corto"], [f for f in filas_eq if f["sap"] == e["sap"]], e["descripcion"]) for e in equipos]
@@ -170,7 +181,7 @@ def hoja_familia(wb, familia, filas_eq, filas_fam):
     for b, (nombre, largo, c) in enumerate(bloques):
         fila = 1 + b * alto_bloque
         es_familia = b == len(bloques) - 1
-        titulo = ws.cell(fila, 1, largo)
+        titulo = ws.cell(fila, 1, f"{largo}  ·  {periodo}")
         titulo.font = Font(bold=True, size=13, color="FFFFFF")
         relleno = PatternFill("solid", fgColor="00493C" if es_familia else VERDE_CAB)
         for k in range(1, 28):

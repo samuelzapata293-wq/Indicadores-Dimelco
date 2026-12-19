@@ -1,4 +1,4 @@
-"""Arma el Excel de indicadores mensuales (disponibilidad 24 h y 18 h, meta, MTTR, MTBF, confiabilidad 24 h y 18 h) con
+"""Arma el Excel de indicadores mensuales (disponibilidad 24 h y 18 h, meta, MTTR, MTBF, confiabilidad 24 h) con
 gráficos de líneas nativos.
 
 Entrada: el JSON de tools/calcular_indicadores_json.ts.
@@ -8,7 +8,7 @@ Pestañas:
 - "Resumen mensual": tabla como Resumen Disp. de la web, con la columna Mes; cada equipo se repite por mes.
 - "Resumen familias": lo mismo por familia.
 - Una pestaña por familia: por equipo, una fila con 4 gráficos alineados (Disponibilidad 24 h y 18 h con la meta
-  punteada, MTTR, MTBF y Confiabilidad 24 h y 18 h); los equipos uno debajo de otro y al final la fila de la familia. Los datos que usan los
+  punteada, MTTR, MTBF y Confiabilidad 24 h); los equipos uno debajo de otro y al final la fila de la familia. Los datos que usan los
   gráficos están a la derecha de la pestaña.
 - "Notas": fuente, período, criterios y fórmulas.
 """
@@ -34,7 +34,6 @@ COLOR_MTTR = "F89221"
 COLOR_MTBF = "00493C"
 COLOR_DISP18 = "00493C"
 COLOR_CONF = "2E75B6"
-COLOR_CONF18 = "C55A11"
 FAMILIAS_ORDEN = ["TIRO LARGO", "PERFORACION MECANIZADA", "EQUIPOS DE SOSTENIMIENTO", "CARGADORAS BP FLOTA 3.5", "CARGADORAS BP"]
 
 entrada, salida = sys.argv[1], sys.argv[2]
@@ -74,12 +73,12 @@ def semaforo(celda, disp, meta):
 def tabla_resumen(ws, filas, por_equipo):
     if por_equipo:
         titulos = ["Mes", "EQUIPO", "DENOMINACION", "MTTR_Horas", "MTBF_Horas", "Meta_Disp", "", "Disponibilidad 24 h %",
-                   "", "Disponibilidad 18 h %", "Confiabilidad 24 h %", "Confiabilidad 18 h %"]
-        anchos = [20, 10, 46, 12, 12, 11, 4, 15, 4, 15, 15, 15]
+                   "", "Disponibilidad 18 h %", "Confiabilidad 24 h %"]
+        anchos = [20, 10, 46, 12, 12, 11, 4, 15, 4, 15, 15]
     else:
         titulos = ["Mes", "Familia", "MTTR (Horas)", "MTBF (Horas)", "Meta_Disp", "", "Disponibilidad 24 h %",
-                   "", "Disponibilidad 18 h %", "Confiabilidad 24 h %", "Confiabilidad 18 h %"]
-        anchos = [20, 30, 13, 13, 11, 4, 15, 4, 15, 15, 15]
+                   "", "Disponibilidad 18 h %", "Confiabilidad 24 h %"]
+        anchos = [20, 30, 13, 13, 11, 4, 15, 4, 15, 15]
     cabecera(ws, titulos, anchos)
     mes_previo, par = None, False
     for f in filas:
@@ -88,7 +87,7 @@ def tabla_resumen(ws, filas, por_equipo):
             par = not par
             mes_previo = f["mes"]
         base = [etiqueta[f["mes"]]] + ([f["sap"], f["descripcion"]] if por_equipo else [f["familia"]])
-        ws.append(base + [f["mttr"], f["mtbf"], f["meta"], None, f["disp"], None, f["disp18"], f["conf"], f["conf18"]])
+        ws.append(base + [f["mttr"], f["mtbf"], f["meta"], None, f["disp"], None, f["disp18"], f["conf"]])
         r = ws.max_row
         n = len(base)
         ws.cell(r, n + 1).number_format = "0.00"
@@ -97,7 +96,6 @@ def tabla_resumen(ws, filas, por_equipo):
         ws.cell(r, n + 5).number_format = "0%"
         ws.cell(r, n + 7).number_format = "0%"
         ws.cell(r, n + 8).number_format = "0%"
-        ws.cell(r, n + 9).number_format = "0%"
         semaforo(ws.cell(r, n + 4), f["disp"], f["meta"])
         semaforo(ws.cell(r, n + 6), f["disp18"], f["meta"])
         for c in range(1, len(titulos) + 1):
@@ -161,8 +159,7 @@ def grafico(ws, titulo, cats, series, eje_pct, ancla, ancho=15.5, alto=7.2):
 
 # Columnas de datos de cada bloque (equipo o familia) que usan los gráficos: (campo, título, formato).
 SERIES_DATOS = [("disp", "Disp. 24 h %", "0%"), ("meta", "Meta %", "0%"), ("disp18", "Disp. 18 h %", "0%"),
-                ("mttr", "MTTR (h)", "0.00"), ("mtbf", "MTBF (h)", "0.00"), ("conf", "Confiabilidad 24 h %", "0%"),
-                ("conf18", "Confiabilidad 18 h %", "0%")]
+                ("mttr", "MTTR (h)", "0.00"), ("mtbf", "MTBF (h)", "0.00"), ("conf", "Confiabilidad 24 h %", "0%")]
 
 
 def hoja_familia(wb, familia, filas_eq, filas_fam):
@@ -214,8 +211,7 @@ def hoja_familia(wb, familia, filas_eq, filas_fam):
                  (ref(1), COLOR_META, True, False, None)], True, f"A{fila + 1}")
         grafico(ws, f"{nombre} · MTTR (h)", cats, [(ref(3), COLOR_MTTR, False, True, "0.0")], False, f"J{fila + 1}")
         grafico(ws, f"{nombre} · MTBF (h)", cats, [(ref(4), COLOR_MTBF, False, True, "0.0")], False, f"S{fila + 1}")
-        grafico(ws, f"{nombre} · Confiabilidad 24 h y 18 h", cats,
-                [(ref(5), COLOR_CONF, False, True, "0%", "t"), (ref(6), COLOR_CONF18, False, True, "0%", "b")], True, f"AB{fila + 1}")
+        grafico(ws, f"{nombre} · Confiabilidad 24 h", cats, [(ref(5), COLOR_CONF, False, True, "0%")], True, f"AB{fila + 1}")
     ws.sheet_view.zoomScale = 85
     # Impresión: solo los gráficos (columnas A a AJ), horizontal y ajustado al ancho de una hoja.
     ws.print_area = f"A1:AJ{len(bloques) * alto_bloque}"
@@ -250,12 +246,11 @@ lineas = [
     ("Disponibilidad 24 h", f"Mecánica (DISP. GLOBAL = Mecánica), {d['hDisp']} h programadas por día. Disp = máx(0, tiempo programado - paro general en el período) / tiempo programado (Disp Din % de Power BI). Excluye paros T-FES-NI."),
     ("Disponibilidad 18 h", "Igual que la de 24 h con 18 h programadas por día: cada día de paro cuenta como máximo 18 h (Paro General 18h de Power BI). Se compara con la misma meta."),
     ("Confiabilidad 24 h", "exp(-24 / MTBF) con el MTBF de 24 h: probabilidad de operar 24 h sin falla. 100 % si no hubo fallas en el mes; 0 % si el MTBF es 0 (equipo detenido todo el mes)."),
-    ("Confiabilidad 18 h", "exp(-18 / MTBF de 18 h), con el MTBF calculado sobre 18 h programadas por día: probabilidad de operar una jornada de 18 h sin falla. Mismos casos de 100 % y 0 %."),
     ("Meta", "Meta_Disp de la hoja METASMTTO del mes; por familia, promedio de las metas de sus equipos."),
     ("MTTR", "Horas de paro NPI de T-MTO-ME y T-MTO-EL en el período / número de fallas NPI. Vacío si no hubo fallas."),
     ("MTBF", "(Tiempo programado - paro NPI) en horas / número de fallas NPI. Vacío si no hubo fallas."),
     ("Semáforo", "Verde si la disponibilidad alcanza la meta (meta <= disponibilidad), rojo si no; uno para 24 h y otro para 18 h."),
-    ("Gráficos", "En cada pestaña de familia: por equipo, un gráfico de disponibilidad con 24 h (amarillo), 18 h (verde) y la meta (azul punteada), MTTR, MTBF y un gráfico de confiabilidad con 24 h (azul) y 18 h (naranja); al final, los de la familia. Los datos de los gráficos están a la derecha de la pestaña (desde la columna AN)."),
+    ("Gráficos", "En cada pestaña de familia: por equipo, un gráfico de disponibilidad con 24 h (amarillo), 18 h (verde) y la meta (azul punteada), MTTR, MTBF y Confiabilidad 24 h (azul); al final, los de la familia. Los datos de los gráficos están a la derecha de la pestaña (desde la columna AN)."),
     ("Cálculo", "Mismo motor de medidas de la web (src/medidas), validado contra los valores publicados en Power BI."),
 ]
 notas.column_dimensions["A"].width = 18

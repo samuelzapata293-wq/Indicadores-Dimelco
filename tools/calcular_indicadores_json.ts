@@ -1,5 +1,5 @@
 // Calcula con el motor de medidas de la web los indicadores mensuales (disponibilidad a 24 h y a 18 h, meta, MTTR,
-// MTBF y confiabilidad a t = 24 h) por equipo y por familia, y los escribe en JSON para tools/excel_indicadores_graficos.py, que arma el Excel
+// MTBF, confiabilidad a 24 h con t = 24 h y a 18 h con t = 18 h) por equipo y por familia, y los escribe en JSON para tools/excel_indicadores_graficos.py, que arma el Excel
 // con gráficos (exceljs no hace gráficos).
 //
 // Uso:
@@ -52,22 +52,24 @@ for (let [a, m] = desde.slice(0, 7).split("-").map(Number); ; ) {
 }
 
 const ctxDe = (mes: Mes, h: HorasDisp = hDisp): Contexto =>
-  ({ ini: mes.ini, fin: mes.fin, equipos: [...EQUIPOS_RESUMEN], disp: ["Mecánica"], hDisp: h, tConf: 24 });
+  ({ ini: mes.ini, fin: mes.fin, equipos: [...EQUIPOS_RESUMEN], disp: ["Mecánica"], hDisp: h, tConf: h });
 
 const equipos: unknown[] = [];
 const familias: unknown[] = [];
 for (const mes of meses) {
-  // Disponibilidad a 18 h programadas por día (Paro General 18h de Power BI), con los mismos paros y metas.
-  const disp18Eq = new Map(resumenPorEquipo(modelo, ctxDe(mes, 18)).map((r) => [r.id, r.dispDin]));
-  const disp18Fam = new Map(resumenPorFamilia(modelo, ctxDe(mes, 18)).map((r) => [r.familia, r.dispDin]));
+  // Versión 18 h programadas por día (Paro General 18h de Power BI), con los mismos paros y metas; su
+  // confiabilidad usa t = 18 h y el MTBF de 18 h.
+  const eq18 = new Map(resumenPorEquipo(modelo, ctxDe(mes, 18)).map((r) => [r.id, r]));
+  const fam18 = new Map(resumenPorFamilia(modelo, ctxDe(mes, 18)).map((r) => [r.familia, r]));
   for (const r of resumenPorEquipo(modelo, ctxDe(mes))) {
     const e = modelo.equipos.get(r.id)!;
     equipos.push({ mes: mes.clave, sap: r.id, descripcion: r.descripcion, corto: nombreCorto(r.id, r.descripcion), familia: e.familia,
-      disp: r.dispDin, disp18: disp18Eq.get(r.id) ?? null, meta: r.metaDisp, mttr: r.mttrH, mtbf: r.mtbfH, conf: r.confiabilidad });
+      disp: r.dispDin, disp18: eq18.get(r.id)?.dispDin ?? null, meta: r.metaDisp, mttr: r.mttrH, mtbf: r.mtbfH, conf: r.confiabilidad,
+      conf18: eq18.get(r.id)?.confiabilidad ?? null });
   }
   for (const r of resumenPorFamilia(modelo, ctxDe(mes))) {
-    familias.push({ mes: mes.clave, familia: r.familia, equipos: r.equipos, disp: r.dispDin, disp18: disp18Fam.get(r.familia) ?? null,
-      meta: r.metaDisp, mttr: r.mttrH, mtbf: r.mtbfH, conf: r.confiabilidad });
+    familias.push({ mes: mes.clave, familia: r.familia, equipos: r.equipos, disp: r.dispDin, disp18: fam18.get(r.familia)?.dispDin ?? null,
+      meta: r.metaDisp, mttr: r.mttrH, mtbf: r.mtbfH, conf: r.confiabilidad, conf18: fam18.get(r.familia)?.confiabilidad ?? null });
   }
 }
 

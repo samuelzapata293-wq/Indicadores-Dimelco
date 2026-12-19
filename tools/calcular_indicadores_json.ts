@@ -1,5 +1,5 @@
-// Calcula con el motor de medidas de la web los indicadores mensuales (disponibilidad, meta, MTTR, MTBF) por
-// equipo y por familia, y los escribe en JSON para tools/excel_indicadores_graficos.py, que arma el Excel
+// Calcula con el motor de medidas de la web los indicadores mensuales (disponibilidad a 24 h y a 18 h, meta, MTTR,
+// MTBF y confiabilidad a t = 24 h) por equipo y por familia, y los escribe en JSON para tools/excel_indicadores_graficos.py, que arma el Excel
 // con gráficos (exceljs no hace gráficos).
 //
 // Uso:
@@ -51,19 +51,23 @@ for (let [a, m] = desde.slice(0, 7).split("-").map(Number); ; ) {
   m++; if (m > 12) { m = 1; a++; }
 }
 
-const ctxDe = (mes: Mes, equipos: readonly number[] = EQUIPOS_RESUMEN): Contexto =>
-  ({ ini: mes.ini, fin: mes.fin, equipos: [...equipos], disp: ["Mecánica"], hDisp, tConf: 24 });
+const ctxDe = (mes: Mes, h: HorasDisp = hDisp): Contexto =>
+  ({ ini: mes.ini, fin: mes.fin, equipos: [...EQUIPOS_RESUMEN], disp: ["Mecánica"], hDisp: h, tConf: 24 });
 
 const equipos: unknown[] = [];
 const familias: unknown[] = [];
 for (const mes of meses) {
+  // Disponibilidad a 18 h programadas por día (Paro General 18h de Power BI), con los mismos paros y metas.
+  const disp18Eq = new Map(resumenPorEquipo(modelo, ctxDe(mes, 18)).map((r) => [r.id, r.dispDin]));
+  const disp18Fam = new Map(resumenPorFamilia(modelo, ctxDe(mes, 18)).map((r) => [r.familia, r.dispDin]));
   for (const r of resumenPorEquipo(modelo, ctxDe(mes))) {
     const e = modelo.equipos.get(r.id)!;
     equipos.push({ mes: mes.clave, sap: r.id, descripcion: r.descripcion, corto: nombreCorto(r.id, r.descripcion), familia: e.familia,
-      disp: r.dispDin, meta: r.metaDisp, mttr: r.mttrH, mtbf: r.mtbfH });
+      disp: r.dispDin, disp18: disp18Eq.get(r.id) ?? null, meta: r.metaDisp, mttr: r.mttrH, mtbf: r.mtbfH, conf: r.confiabilidad });
   }
   for (const r of resumenPorFamilia(modelo, ctxDe(mes))) {
-    familias.push({ mes: mes.clave, familia: r.familia, equipos: r.equipos, disp: r.dispDin, meta: r.metaDisp, mttr: r.mttrH, mtbf: r.mtbfH });
+    familias.push({ mes: mes.clave, familia: r.familia, equipos: r.equipos, disp: r.dispDin, disp18: disp18Fam.get(r.familia) ?? null,
+      meta: r.metaDisp, mttr: r.mttrH, mtbf: r.mtbfH, conf: r.confiabilidad });
   }
 }
 
